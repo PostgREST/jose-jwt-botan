@@ -159,7 +159,7 @@ ed448EncodeInternal kPr kPub signMe =
 rsaDecode :: PublicKey            -- ^ The key to check the signature with
           -> ByteString           -- ^ The encoded JWS
           -> Either JwtError Jws  -- ^ The decoded token if successful
-rsaDecode key = decode (`rsaVerify` key)
+rsaDecode key = decodeEither (`rsaVerify` key)
 
 
 -- | Decode and validate an EC signed JWS

@@ -31,6 +31,7 @@ import qualified Botan.Low.Error as Botan
 import qualified Botan.Low.MPI as Botan
 import qualified Botan.Low.PubKey as Botan
 import qualified Botan.Low.PubKey.ECDSA as Botan
+import qualified Botan.Low.PubKey.RSA as Botan
 import qualified Botan.Low.PubKey.Sign as Botan
 import qualified Botan.Low.PubKey.Verify as Botan
 import           Control.Exception (bracket, catch, displayException)
@@ -55,6 +56,7 @@ import           Data.ByteArray (ByteArray, ScrubbedBytes)
 import qualified Data.ByteArray as BA
 import           Data.ByteString (ByteString)
 import qualified Data.ByteString as B
+import qualified Data.ByteString.Char8 as BC
 import qualified Data.Serialize as Serialize
 import qualified Data.Text as T
 import           Data.Word (Word64, Word8)
@@ -149,14 +151,34 @@ rsaVerify :: JwsAlg        -- ^ The signature algorithm. Used to obtain the hash
           -> RSA.PublicKey -- ^ The key to check the signature with
           -> ByteString    -- ^ The message/content
           -> ByteString    -- ^ The signature to check
-          -> Bool          -- ^ Whether the signature is correct
+          -> Either JwtError Bool -- ^ Whether the signature is correct
 rsaVerify a key msg sig = case a of
-    RS256 -> go SHA256
-    RS384 -> go SHA384
-    RS512 -> go SHA512
-    _     -> False
+    RS256 -> verifyWithExceptionCatch "PKCS1v15(SHA-256)"
+    RS384 -> verifyWithExceptionCatch "PKCS1v15(SHA-384)"
+    RS512 -> verifyWithExceptionCatch "PKCS1v15(SHA-512)"
+    _     -> Right False
   where
-    go h = PKCS15.verify (Just h) key msg sig
+    verifyWithExceptionCatch hash =
+      let (n, e) = (RSA.public_n key, RSA.public_e key)
+      in unsafePerformIO $
+        (Right <$> verifyRSAAlgo (i2osp n) (i2osp e) hash msg sig) `catch`
+        \(err :: Botan.SomeBotanException) -> return (Left (BotanError (T.pack (displayException err))))
+
+-- TODO: Refactor, similar logic is used in EcDSA verify
+verifyRSAAlgo :: ByteString -> ByteString -> ByteString -> ByteString -> ByteString -> IO Bool
+verifyRSAAlgo nBytes eBytes sha msg sig =
+    bracket Botan.mpInit Botan.mpDestroy $ \n ->
+        bracket Botan.mpInit Botan.mpDestroy $ \e -> do
+            Botan.mpFromBin n nBytes
+            Botan.mpFromBin e eBytes
+
+            let loadKey = (Just <$> Botan.pubKeyLoadRSA n e) `catch` \(_ :: Botan.BadParameterException) -> pure Nothing
+            bracket loadKey (mapM_ Botan.pubKeyDestroy) $ \case
+              Nothing -> pure False
+              Just pubKey ->
+                bracket (Botan.verifyCreate pubKey sha Botan.StandardFormatSignature) Botan.verifyDestroy $ \ctx -> do
+                    Botan.verifyUpdate ctx msg
+                    Botan.verifyFinish ctx sig
 
 -- | Verify the signature for a message using an EC public key.
 --
