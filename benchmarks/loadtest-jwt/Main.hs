@@ -62,6 +62,7 @@ data CliAlgorithm
   | ES384
   | ES512
   | Ed25519
+  | Ed448
   deriving (Show)
 
 readCLI :: IO CliAlgorithm
@@ -78,6 +79,7 @@ readCLI = O.execParser $ O.info (O.helper <*> algo) (O.progDesc "JWT Verificatio
     readAlgo "ES384" = Right ES384
     readAlgo "ES512" = Right ES512
     readAlgo "Ed25519" = Right Ed25519
+    readAlgo "Ed448" = Right Ed448
     readAlgo _ = Left "Unknown algorithm"
 
 verify :: JWT.JwkSet -> ByteString -> IO ()
@@ -107,6 +109,7 @@ generateKeyPair algorithm = do
         ES384 -> (JOSE.ES384, JOSE.ECGenParam JOSE.P_384)
         ES512 -> (JOSE.ES512, JOSE.ECGenParam JOSE.P_521)
         Ed25519 -> (JOSE.EdDSA, JOSE.OKPGenParam JOSE.Ed25519)
+        Ed448 -> (JOSE.EdDSA, JOSE.OKPGenParam JOSE.Ed448)
   privateKey <- JOSE.genJWK params
   let verificationKey = case view JOSE.asPublicKey privateKey of
         Just pub -> JSON.toJSON pub -- For EC/RSA/ED: uses the public key
