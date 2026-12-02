@@ -52,7 +52,10 @@ main = do
 
 -- | PostgREST supports more algorithms (see https://github.com/PostgREST/postgrest/issues/5379) but we only load test these variants
 data CliAlgorithm
-  = RS256
+  = HS256
+  | HS384
+  | HS512
+  | RS256
   | RS384
   | RS512
   | ES256
@@ -65,6 +68,9 @@ readCLI :: IO CliAlgorithm
 readCLI = O.execParser $ O.info (O.helper <*> algo) (O.progDesc "JWT Verification Loadtest")
   where
     algo = O.option (O.eitherReader readAlgo) $ O.long "algorithm"
+    readAlgo "HS256" = Right HS256
+    readAlgo "HS384" = Right HS384
+    readAlgo "HS512" = Right HS512
     readAlgo "RS256" = Right RS256
     readAlgo "RS384" = Right RS384
     readAlgo "RS512" = Right RS512
@@ -91,6 +97,9 @@ generateKeyPair algorithm = do
   -- See: https://en.wikipedia.org/wiki/RSA_cryptosystem
   let (rs256KeySize, rs384KeySize, rs512KeySize) = (2048 `div` 8, 3072 `div` 8, 4096 `div` 8)
       (jwsAlgorithm, params) = case algorithm of
+        HS256 -> (JOSE.HS256, JOSE.OctGenParam 32)
+        HS384 -> (JOSE.HS384, JOSE.OctGenParam 48)
+        HS512 -> (JOSE.HS512, JOSE.OctGenParam 64)
         RS256 -> (JOSE.RS256, JOSE.RSAGenParam rs256KeySize)
         RS384 -> (JOSE.RS384, JOSE.RSAGenParam rs384KeySize)
         RS512 -> (JOSE.RS512, JOSE.RSAGenParam rs512KeySize)
@@ -99,7 +108,10 @@ generateKeyPair algorithm = do
         ES512 -> (JOSE.ES512, JOSE.ECGenParam JOSE.P_521)
         Ed25519 -> (JOSE.EdDSA, JOSE.OKPGenParam JOSE.Ed25519)
   privateKey <- JOSE.genJWK params
-  case JSON.fromJSON $ JSON.toJSON $ view JOSE.asPublicKey privateKey of
+  let verificationKey = case view JOSE.asPublicKey privateKey of
+        Just pub -> JSON.toJSON pub -- For EC/RSA/ED: uses the public key
+        Nothing -> JSON.toJSON privateKey -- For HMAC: private = public
+  case JSON.fromJSON verificationKey of
     JSON.Error err -> ioError $ userError err
     JSON.Success publicKey -> pure (jwsAlgorithm, publicKey, privateKey)
 
