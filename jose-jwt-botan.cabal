@@ -32,6 +32,11 @@ Flag doctest
   default: False
   manual: True
 
+Flag ram
+  description: Build with crypton 1.1 or later and ram. Without it, jose-jwt-botan uses crypton 1.0, which is built on memory.
+  default: True
+  manual: False
+
 Source-Repository head
   Type:             git
   Location:         https://github.com/PostgREST/jose-jwt-botan.git
@@ -58,8 +63,6 @@ Library
                     , bytestring        >= 0.10.8 && < 0.13
                     , cereal >= 0.4 && < 0.6
                     , containers >= 0.4 && < 0.9
-                    , crypton >= 1.0 && < 1.1
-                    , memory >= 0.10 && < 0.19
                     , mtl                       >= 2.2 && < 3
                     , text                      >= 2 && < 3
                     , time                      >= 1.9 && < 2
@@ -67,6 +70,12 @@ Library
                     , transformers-compat >= 0.4 && < 0.8
                     , unordered-containers >= 0.2 && < 0.3
                     , vector                    >= 0.11 && < 0.14
+    if flag(ram)
+      Build-depends:  crypton >= 1.1 && < 2.4
+                    , ram >= 0.21 && < 0.23
+    else
+      Build-depends:  crypton >= 1.0 && < 1.1
+                    , memory >= 0.10 && < 0.19
   Ghc-Options:        -Wall
 
 Test-suite tests
@@ -79,8 +88,6 @@ Test-suite tests
                     , base >= 4.9 && < 5
                     , aeson
                     , bytestring
-                    , crypton >= 1.0 && < 1.1
-                    , memory
                     , mtl
                     , text
                     , unordered-containers
@@ -88,6 +95,12 @@ Test-suite tests
                     , hspec >= 1.6
                     , HUnit >= 1.2
                     , QuickCheck >= 2.4
+  if flag(ram)
+    Build-depends:    crypton >= 1.1 && < 2.4
+                    , ram
+  else
+    Build-depends:    crypton >= 1.0 && < 1.1
+                    , memory
   Ghc-options:        -Wall -rtsopts -fno-warn-missing-signatures
   Hs-source-dirs:     tests
   Main-is:            tests.hs
@@ -103,7 +116,7 @@ Test-suite doctests
   else
     Build-depends:    base  >= 4.9 && < 5
                     , doctest >= 0.9.11
-                    , crypton >= 1.0 && < 1.1
+                    , crypton >= 1.0 && < 2.4
 
 Benchmark bench-jwt
   Default-Language:   Haskell2010
@@ -115,7 +128,7 @@ Benchmark bench-jwt
                     , base >= 4.9 && < 5
                     , bytestring
                     , criterion
-                    , crypton >= 1.0 && < 1.1
+                    , crypton >= 1.0 && < 2.4
 
   Ghc-Options:        -Wall -fno-warn-missing-signatures
 
@@ -129,7 +142,7 @@ Benchmark loadtest-jwt
                     , aeson
                     , bytestring
                     , deepseq
-                    , jose >= 0.12 && < 0.13
+                    , jose >= 0.12 && < 0.14
                     , lens
                     , optparse-applicative
   Ghc-Options:        -Wall -threaded -rtsopts
